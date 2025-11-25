@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>닉네임 모음 방</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #f5f5f5;
+    }
+    .container {
+      background: #ffffff;
+      padding: 24px 20px 28px;
+      border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+      width: 100%;
+      max-width: 420px;
+    }
+    h1 {
+      margin: 0 0 4px;
+      font-size: 22px;
+      text-align: center;
+    }
+    .subtitle {
+      margin: 0 0 10px;
+      font-size: 13px;
+      color: #666;
+      text-align: center;
+    }
+    .status {
+      margin: 0 0 14px;
+      font-size: 12px;
+      text-align: center;
+      color: #999;
+      min-height: 16px;
+    }
+    .status.ok {
+      color: #27ae60;
+    }
+    .status.error {
+      color: #c0392b;
+    }
+    form {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    input[type="text"] {
+      flex: 1;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #ddd;
+      font-size: 14px;
+      outline: none;
+    }
+    input[type="text"]:focus {
+      border-color: #4a90e2;
+      box-shadow: 0 0 0 2px rgba(74,144,226,0.18);
+    }
+    button {
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: none;
+      cursor: pointer;
+      font-size: 14px;
+      white-space: nowrap;
+      background: #4a90e2;
+      color: #fff;
+      font-weight: 600;
+      transition: transform 0.05s ease-out, box-shadow 0.1s ease-out, opacity 0.15s;
+    }
+    button:hover {
+      opacity: 0.95;
+      box-shadow: 0 4px 10px rgba(74,144,226,0.4);
+    }
+    button:active {
+      transform: translateY(1px);
+      box-shadow: none;
+    }
+    .list-wrapper {
+      border-radius: 12px;
+      border: 1px solid #eee;
+      background: #fafafa;
+      padding: 10px 12px;
+      max-height: 260px;
+      overflow-y: auto;
+    }
+    .empty {
+      font-size: 13px;
+      color: #999;
+      text-align: center;
+      padding: 12px 0;
+    }
+    ul {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+    li {
+      padding: 6px 6px;
+      font-size: 14px;
+      border-bottom: 1px solid #eee;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    li:last-child {
+      border-bottom: none;
+    }
+    .name-text {
+      word-break: break-all;
+    }
+    .time {
+      font-size: 11px;
+      color: #aaa;
+      margin-left: 8px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .footer {
+      margin-top: 8px;
+      font-size: 11px;
+      color: #aaa;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>닉네임 방</h1>
+    <p class="subtitle">
+      아래에 닉네임을 적고 올리면<br />
+      이 페이지에 들어온 모든 사람이 같은 리스트를 봅니다.
+    </p>
+    <p id="status" class="status">Firebase 연결 확인 중…</p>
+
+    <form id="name-form">
+      <input
+        id="name-input"
+        type="text"
+        placeholder="user name / 닉네임을 입력하세요"
+        maxlength="30"
+        autocomplete="off"
+      />
+      <button type="submit">올리기</button>
+    </form>
+
+    <div class="list-wrapper">
+      <div id="empty" class="empty">아직 올라온 닉네임이 없습니다.</div>
+      <ul id="name-list"></ul>
+    </div>
+
+    <div class="footer">
+      새로고침해도 닉네임은 유지되고,<br />
+      다른 사람이 접속해도 같은 목록을 보게 됩니다.
+    </div>
+  </div>
+
+  <!-- Firebase + Realtime Database -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
+    import {
+      getDatabase,
+      ref,
+      push,
+      query,
+      orderByChild,
+      limitToLast,
+      onValue
+    } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-database.js";
+
+    const statusEl = document.getElementById("status");
+
+    // 네가 보내준 username-47bda 프로젝트 설정 그대로 사용
+    const firebaseConfig = {
+      apiKey: "AIzaSyAebKuFL2r4VF4n4dYTAThV5pF71n1swrY",
+      authDomain: "username-47bda.firebaseapp.com",
+      databaseURL: "https://username-47bda-default-rtdb.firebaseio.com",
+      projectId: "username-47bda",
+      storageBucket: "username-47bda.firebasestorage.app",
+      messagingSenderId: "476284521232",
+      appId: "1:476284521232:web:8daf548bd355bab6e2f395",
+      measurementId: "G-QYSPMDZ9J7"
+    };
+
+    let app, db, namesRef;
+
+    try {
+      app = initializeApp(firebaseConfig);
+      db = getDatabase(app);
+      namesRef = ref(db, "names");
+      statusEl.textContent = "Firebase 연결 성공 (username-47bda)";
+      statusEl.classList.add("ok");
+    } catch (err) {
+      console.error(err);
+      statusEl.textContent = "Firebase 초기화 오류: " + err.message;
+      statusEl.classList.add("error");
+    }
+
+    const form = document.getElementById("name-form");
+    const input = document.getElementById("name-input");
+    const listEl = document.getElementById("name-list");
+    const emptyEl = document.getElementById("empty");
+
+    // 닉네임 추가
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (!name) {
+        alert("닉네임을 입력해주세요!");
+        input.focus();
+        return;
+      }
+
+      if (!namesRef) {
+        alert("Firebase 연결이 안 된 상태예요. 위 상태 메시지를 캡처해서 챗에게 보여줘!");
+        return;
+      }
+
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString("ko-KR", {
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+
+      try {
+        await push(namesRef, {
+          name,
+          createdAt: Date.now(),
+          timeText: timeStr
+        });
+      } catch (err) {
+        console.error(err);
+        alert("닉네임 저장 중 오류: " + err.message);
+        return;
+      }
+
+      input.value = "";
+      input.focus();
+    });
+
+    // 실시간 목록 구독
+    if (namesRef) {
+      const q = query(namesRef, orderByChild("createdAt"), limitToLast(200));
+
+      onValue(
+        q,
+        (snapshot) => {
+          const data = snapshot.val();
+          listEl.innerHTML = "";
+
+          if (!data) {
+            emptyEl.style.display = "block";
+            return;
+          }
+
+          const items = Object.entries(data).sort(
+            (a, b) => a[1].createdAt - b[1].createdAt
+          );
+
+          items.forEach(([key, value]) => {
+            const li = document.createElement("li");
+
+            const nameSpan = document.createElement("span");
+            nameSpan.className = "name-text";
+            nameSpan.textContent = value.name;
+
+            const timeSpan = document.createElement("span");
+            timeSpan.className = "time";
+            timeSpan.textContent = value.timeText || "";
+
+            li.appendChild(nameSpan);
+            li.appendChild(timeSpan);
+            listEl.appendChild(li);
+          });
+
+          emptyEl.style.display = items.length ? "none" : "block";
+
+          const wrapper = document.querySelector(".list-wrapper");
+          wrapper.scrollTop = wrapper.scrollHeight;
+        },
+        (error) => {
+          console.error(error);
+          statusEl.textContent = "데이터 읽기 오류: " + error.message;
+          statusEl.classList.add("error");
+        }
+      );
+    }
+  </script>
+</body>
+</html>
